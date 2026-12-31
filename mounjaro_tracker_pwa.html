@@ -1,0 +1,1889 @@
+<!DOCTYPE html>
+<html lang="it" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Mounjaro Tracker</title>
+    
+    <!-- Meta tag per PWA e installazione su iOS/Android -->
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="MounjaroLog">
+    <meta name="description" content="Monitoraggio personale delle somministrazioni di Mounjaro (tirzepatide)">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+                    },
+                    colors: {
+                        slate: {
+                            850: '#151e32',
+                            950: '#090d16',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <!-- Chart.js per i grafici interattivi -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        body {
+            background-color: #090d16;
+            color: #f8fafc;
+            -webkit-tap-highlight-color: transparent;
+            overscroll-behavior-y: none;
+        }
+        /* Nascondi scrollbar ma mantieni scorrimento */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        /* Safe area padding per iPhone con notch/home indicator */
+        .pb-safe { padding-bottom: env(safe-area-inset-bottom, 16px); }
+        .pt-safe { padding-top: env(safe-area-inset-top, 12px); }
+
+        /* Animazioni fluide */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in { animation: fadeIn 0.25s ease-out forwards; }
+
+        @keyframes slideUp {
+            from { transform: translateY(100%); }
+            to { transform: translateY(0); }
+        }
+        .animate-slide-up { animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+        /* Stile input datetime su dark mode */
+        input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+            filter: invert(1);
+            opacity: 0.7;
+        }
+    </style>
+</head>
+<body class="font-sans antialiased selection:bg-indigo-500/30 selection:text-indigo-200 min-h-screen flex flex-col">
+
+    <!-- Contenitore Principale Mobile-First -->
+    <div id="app" class="flex-1 w-full max-w-lg mx-auto flex flex-col relative pb-24">
+        
+        <!-- Header Superiore Fisso -->
+        <header class="sticky top-0 z-30 bg-slate-950/80 backdrop-blur-xl border-b border-slate-800/60 px-5 py-4 pt-safe flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-500 to-teal-400 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+                    <i data-lucide="syringe" class="w-5 h-5 text-white"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold tracking-tight text-white leading-none">Mounjaro<span class="text-teal-400">Log</span></h1>
+                    <p id="header-subtitle" class="text-[11px] text-slate-400 font-medium mt-0.5">Monitoraggio Tirzepatide</p>
+                </div>
+            </div>
+            <button onclick="openModal()" class="flex items-center gap-1.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white text-xs font-semibold px-3.5 py-2 rounded-xl shadow-lg shadow-indigo-600/25 active:scale-95 transition-all">
+                <i data-lucide="plus" class="w-4 h-4"></i>
+                <span>Dose</span>
+            </button>
+        </header>
+
+        <!-- Area Viste Dinamiche -->
+        <main class="flex-1 px-4 pt-5 space-y-5">
+
+            <!-- ================= VIEW: HOME (DASHBOARD) ================= -->
+            <section id="view-home" class="space-y-5 animate-fade-in">
+                
+                <!-- Card Prossima Somministrazione -->
+                <div class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-indigo-950 via-slate-900 to-slate-900 border border-indigo-500/30 p-5 shadow-2xl">
+                    <div class="absolute -right-10 -top-10 w-40 h-40 bg-indigo-500/15 rounded-full blur-3xl pointer-events-none"></div>
+                    <div class="absolute -left-10 -bottom-10 w-36 h-36 bg-teal-500/10 rounded-full blur-3xl pointer-events-none"></div>
+
+                    <div class="flex items-start justify-between relative z-10">
+                        <div>
+                            <span id="next-dose-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-teal-500/15 text-teal-300 border border-teal-500/25 mb-3">
+                                <span class="w-1.5 h-1.5 rounded-full bg-teal-400 animate-pulse"></span>
+                                Prossima Dose
+                            </span>
+                            <h2 id="next-dose-countdown" class="text-3xl font-extrabold text-white tracking-tight">--</h2>
+                            <p id="next-dose-date" class="text-sm text-slate-400 mt-1">Nessuna dose registrata</p>
+                        </div>
+                        <div class="text-right">
+                            <p class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Ultima / Consigliata</p>
+                            <div class="mt-1 inline-flex items-baseline gap-0.5 bg-slate-800/80 border border-slate-700/80 px-3 py-1.5 rounded-2xl">
+                                <span id="next-dose-amount" class="text-xl font-bold text-indigo-300">2.5</span>
+                                <span class="text-xs text-slate-400 font-medium">mg</span>
+                            </div>
+                            <p id="next-dose-volume" class="text-[11px] text-teal-400 font-medium mt-1">-- ml • -- U</p>
+                        </div>
+                    </div>
+
+                    <div class="mt-5 pt-4 border-t border-slate-800/80 flex items-center justify-between gap-3 relative z-10">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <div class="w-9 h-9 rounded-xl bg-teal-500/15 border border-teal-500/25 flex items-center justify-center shrink-0">
+                                <i data-lucide="map-pin" class="w-4 h-4 text-teal-400"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <p class="text-[11px] text-slate-400 font-medium">Prossima sede suggerita</p>
+                                <p id="next-site-suggestion" class="text-sm font-semibold text-white truncate">Addome Alto Dx</p>
+                            </div>
+                        </div>
+                        <button onclick="openModal()" class="shrink-0 bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold text-xs px-4 py-2.5 rounded-xl shadow-lg shadow-teal-500/20 active:scale-95 transition-all">
+                            Registra ora
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Card Fiala Attiva (Dashboard) -->
+                <div id="home-active-vial-card">
+                    <!-- Popolato via JS -->
+                </div>
+
+                <!-- Grid Statistiche Peso -->
+                <div class="grid grid-cols-2 gap-3.5">
+                    <div class="rounded-2xl bg-slate-900/90 border border-slate-800/80 p-4">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-medium text-slate-400">Ultimo Peso</span>
+                            <i data-lucide="scale" class="w-4 h-4 text-indigo-400"></i>
+                        </div>
+                        <div class="flex items-baseline gap-1">
+                            <span id="stat-current-weight" class="text-2xl font-bold text-white">--</span>
+                            <span class="text-xs text-slate-400 font-medium">kg</span>
+                        </div>
+                        <p id="stat-weight-date" class="text-[11px] text-slate-500 mt-1">In attesa di dati</p>
+                    </div>
+
+                    <div class="rounded-2xl bg-slate-900/90 border border-slate-800/80 p-4">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-medium text-slate-400">Variazione Totale</span>
+                            <i data-lucide="trending-down" class="w-4 h-4 text-teal-400"></i>
+                        </div>
+                        <div class="flex items-baseline gap-1">
+                            <span id="stat-weight-diff" class="text-2xl font-bold text-teal-400">--</span>
+                            <span class="text-xs text-slate-400 font-medium">kg</span>
+                        </div>
+                        <p id="stat-weight-weekly" class="text-[11px] text-slate-500 mt-1">Ultima sett: --</p>
+                    </div>
+                </div>
+
+                <!-- Pulsante Principale Grande -->
+                <button onclick="openModal()" class="w-full py-4 px-5 rounded-2xl bg-gradient-to-r from-indigo-600 via-purple-600 to-teal-500 hover:opacity-95 text-white font-bold text-sm shadow-xl shadow-indigo-600/20 flex items-center justify-center gap-2.5 active:scale-[0.98] transition-all">
+                    <i data-lucide="plus-circle" class="w-5 h-5"></i>
+                    Registra Somministrazione
+                </button>
+
+                <!-- Ultime Somministrazioni -->
+                <div class="space-y-3">
+                    <div class="flex items-center justify-between px-1">
+                        <h3 class="text-sm font-bold text-slate-200">Attività Recente</h3>
+                        <button onclick="switchTab('history')" class="text-xs font-semibold text-indigo-400 hover:text-indigo-300 flex items-center gap-0.5">
+                            Vedi tutto <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
+                    <div id="home-recent-list" class="space-y-2.5">
+                        <!-- Popolato via JS -->
+                    </div>
+                </div>
+
+            </section>
+
+            <!-- ================= VIEW: STORICO ================= -->
+            <section id="view-history" class="hidden space-y-4 animate-fade-in">
+                <div class="flex items-center justify-between px-1">
+                    <div>
+                        <h2 class="text-lg font-bold text-white">Storico Dosi</h2>
+                        <p id="history-count" class="text-xs text-slate-400">0 somministrazioni totali</p>
+                    </div>
+                    <select id="history-filter" onchange="renderHistory()" class="bg-slate-900 border border-slate-700/80 text-slate-200 text-xs rounded-xl px-3 py-2 outline-none focus:border-indigo-500">
+                        <option value="all">Tutti i dosaggi</option>
+                        <option value="2.5">2.5 mg</option>
+                        <option value="5">5 mg</option>
+                        <option value="7.5">7.5 mg</option>
+                        <option value="10">10 mg</option>
+                        <option value="12.5">12.5 mg</option>
+                        <option value="15">15 mg</option>
+                    </select>
+                </div>
+
+                <div id="history-list" class="space-y-3">
+                    <!-- Popolato via JS -->
+                </div>
+            </section>
+
+            <!-- ================= VIEW: FIALE ================= -->
+            <section id="view-vials" class="hidden space-y-5 animate-fade-in">
+                <div class="flex items-center justify-between px-1">
+                    <div>
+                        <h2 class="text-lg font-bold text-white">Le tue Fiale</h2>
+                        <p id="vials-count" class="text-xs text-slate-400">Gestisci ricostituzioni e residui</p>
+                    </div>
+                    <button onclick="openVialModal()" class="flex items-center gap-1.5 bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-bold px-3.5 py-2 rounded-xl shadow-lg shadow-teal-500/20 active:scale-95 transition-all">
+                        <i data-lucide="plus" class="w-4 h-4"></i>
+                        <span>Nuova fiala</span>
+                    </button>
+                </div>
+
+                <!-- Highlight Fiala Attiva -->
+                <div id="vials-active-container">
+                    <!-- Popolato via JS -->
+                </div>
+
+                <!-- Altre Fiale / Archiviate -->
+                <div class="space-y-3">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 px-1">Altre Fiale / Archiviate</h3>
+                    <div id="vials-list" class="space-y-3">
+                        <!-- Popolato via JS -->
+                    </div>
+                </div>
+            </section>
+
+            <!-- ================= VIEW: GRAFICI E STATISTICHE ================= -->
+            <section id="view-stats" class="hidden space-y-5 animate-fade-in">
+                <div>
+                    <h2 class="text-lg font-bold text-white">Grafici e Statistiche</h2>
+                    <p class="text-xs text-slate-400">Andamento del peso e distribuzione dei dosaggi</p>
+                </div>
+
+                <!-- Grafico Peso -->
+                <div class="rounded-3xl bg-slate-900/90 border border-slate-800/80 p-4">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                            <i data-lucide="activity" class="w-4 h-4 text-teal-400"></i>
+                            Andamento Peso (kg)
+                        </h3>
+                        <span class="text-[11px] text-slate-400 bg-slate-800 px-2 py-0.5 rounded-lg">Correlato ai dosaggi</span>
+                    </div>
+                    <div class="relative w-full h-64">
+                        <canvas id="weightChart"></canvas>
+                        <div id="weight-chart-empty" class="hidden absolute inset-0 flex flex-col items-center justify-center text-slate-500 text-xs text-center p-4">
+                            <i data-lucide="bar-chart-2" class="w-8 h-8 mb-2 opacity-40"></i>
+                            Registra almeno 2 misurazioni di peso per visualizzare il grafico.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Metriche Rapide -->
+                <div class="grid grid-cols-2 gap-3.5">
+                    <div class="rounded-2xl bg-slate-900/90 border border-slate-800/80 p-4">
+                        <p class="text-xs text-slate-400">Frequenza Media</p>
+                        <p id="stat-avg-interval" class="text-xl font-bold text-indigo-300 mt-1">-- gg</p>
+                    </div>
+                    <div class="rounded-2xl bg-slate-900/90 border border-slate-800/80 p-4">
+                        <p class="text-xs text-slate-400">Dosi Totali</p>
+                        <p id="stat-total-doses" class="text-xl font-bold text-teal-300 mt-1">0</p>
+                    </div>
+                </div>
+
+                <!-- Distribuzione Dosaggi -->
+                <div class="rounded-3xl bg-slate-900/90 border border-slate-800/80 p-4 space-y-3">
+                    <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                        <i data-lucide="layers" class="w-4 h-4 text-indigo-400"></i>
+                        Riepilogo per Dosaggio
+                    </h3>
+                    <div id="dosage-distribution" class="space-y-2.5">
+                        <!-- Popolato via JS -->
+                    </div>
+                </div>
+            </section>
+
+            <!-- ================= VIEW: IMPOSTAZIONI ================= -->
+            <section id="view-settings" class="hidden space-y-5 animate-fade-in">
+                <div>
+                    <h2 class="text-lg font-bold text-white">Impostazioni e Dati</h2>
+                    <p class="text-xs text-slate-400">Gestisci intervalli, backup e preferenze locali</p>
+                </div>
+
+                <!-- Preferenze Somministrazione -->
+                <div class="rounded-3xl bg-slate-900/90 border border-slate-800/80 p-5 space-y-4">
+                    <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                        <i data-lucide="sliders" class="w-4 h-4 text-indigo-400"></i>
+                        Piano Terapeutico
+                    </h3>
+                    <div class="flex items-center justify-between gap-4">
+                        <div>
+                            <p class="text-sm font-medium text-slate-200">Intervallo tra le dosi</p>
+                            <p class="text-xs text-slate-400">Standard settimanale: 7 giorni</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <input type="number" id="setting-interval" min="1" max="30" value="7" onchange="saveSettings()" class="w-16 text-center bg-slate-800 border border-slate-700 text-white font-bold rounded-xl py-2 outline-none focus:border-indigo-500">
+                            <span class="text-xs text-slate-400">gg</span>
+                        </div>
+                    </div>
+
+                    <div class="pt-4 border-t border-slate-800/80 space-y-3">
+                        <div>
+                            <p class="text-sm font-medium text-slate-200 flex items-center gap-1.5">
+                                <i data-lucide="flask-conical" class="w-4 h-4 text-teal-400"></i>
+                                Concentrazione abituale flacone
+                            </p>
+                            <p class="text-xs text-slate-400">Precompila il calcolatore di ricostituzione per ogni nuova dose</p>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">Totale nel flacone (mg)</label>
+                                <input type="number" id="setting-vial-mg" step="0.5" min="1" placeholder="es. 15" onchange="saveSettings()" class="w-full bg-slate-800 border border-slate-700 text-white text-sm font-semibold rounded-xl px-3 py-2 outline-none focus:border-teal-500">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">Acqua batt. (ml)</label>
+                                <input type="number" id="setting-vial-ml" step="0.1" min="0.1" placeholder="es. 1.5" onchange="saveSettings()" class="w-full bg-slate-800 border border-slate-700 text-white text-sm font-semibold rounded-xl px-3 py-2 outline-none focus:border-teal-500">
+                            </div>
+                        </div>
+                        <p id="setting-concentration-preview" class="text-[11px] text-teal-400 font-medium"></p>
+                    </div>
+                </div>
+
+                <!-- Backup e Ripristino -->
+                <div class="rounded-3xl bg-slate-900/90 border border-slate-800/80 p-5 space-y-3">
+                    <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                        <i data-lucide="database" class="w-4 h-4 text-teal-400"></i>
+                        Backup e Esportazione
+                    </h3>
+                    <p class="text-xs text-slate-400">Tutti i dati sono salvati solo sul tuo dispositivo (LocalStorage).</p>
+                    
+                    <div class="grid grid-cols-2 gap-3 pt-2">
+                        <button onclick="exportJSON()" class="flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold py-3 rounded-xl active:scale-95 transition-all">
+                            <i data-lucide="download" class="w-4 h-4 text-indigo-400"></i>
+                            Esporta JSON
+                        </button>
+                        <button onclick="exportCSV()" class="flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold py-3 rounded-xl active:scale-95 transition-all">
+                            <i data-lucide="file-spreadsheet" class="w-4 h-4 text-teal-400"></i>
+                            Esporta CSV
+                        </button>
+                    </div>
+
+                    <label class="w-full flex items-center justify-center gap-2 bg-indigo-600/15 hover:bg-indigo-600/25 border border-indigo-500/30 text-indigo-300 text-xs font-semibold py-3 rounded-xl cursor-pointer active:scale-95 transition-all">
+                        <i data-lucide="upload" class="w-4 h-4"></i>
+                        Importa Backup JSON
+                        <input type="file" accept=".json" onchange="importJSON(event)" class="hidden">
+                    </label>
+                </div>
+
+                <!-- Zona Pericolo -->
+                <div class="rounded-3xl bg-rose-950/20 border border-rose-500/25 p-5 space-y-3">
+                    <h3 class="text-sm font-bold text-rose-400 flex items-center gap-2">
+                        <i data-lucide="alert-triangle" class="w-4 h-4"></i>
+                        Zona Pericolo
+                    </h3>
+                    <p class="text-xs text-slate-400">Elimina definitivamente tutte le somministrazioni registrate.</p>
+                    <button onclick="openConfirmReset()" class="w-full bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-300 text-xs font-bold py-3 rounded-xl active:scale-95 transition-all">
+                        Azzera tutto lo storico
+                    </button>
+                </div>
+
+                <!-- Info PWA -->
+                <div class="text-center text-[11px] text-slate-500 pt-2">
+                    <p>Per installare come app: apri il menu del browser e seleziona <span class="text-slate-300">"Aggiungi alla schermata Home"</span>.</p>
+                    <p class="mt-1">MounjaroLog v1.2 • Gestione Fiale</p>
+                </div>
+            </section>
+        </main>
+
+        <!-- Barra di Navigazione Inferiore Fissa -->
+        <nav class="fixed bottom-0 left-0 right-0 z-40 bg-slate-950/90 backdrop-blur-xl border-t border-slate-800/80 pb-safe">
+            <div class="max-w-lg mx-auto grid grid-cols-5 h-16">
+                <button onclick="switchTab('home')" data-tab="home" class="nav-btn flex flex-col items-center justify-center gap-1 text-indigo-400 transition-colors">
+                    <i data-lucide="home" class="w-5 h-5"></i>
+                    <span class="text-[10px] font-semibold">Home</span>
+                </button>
+                <button onclick="switchTab('history')" data-tab="history" class="nav-btn flex flex-col items-center justify-center gap-1 text-slate-500 transition-colors">
+                    <i data-lucide="history" class="w-5 h-5"></i>
+                    <span class="text-[10px] font-semibold">Storico</span>
+                </button>
+                <button onclick="switchTab('vials')" data-tab="vials" class="nav-btn flex flex-col items-center justify-center gap-1 text-slate-500 transition-colors">
+                    <i data-lucide="flask-conical" class="w-5 h-5"></i>
+                    <span class="text-[10px] font-semibold">Fiale</span>
+                </button>
+                <button onclick="switchTab('stats')" data-tab="stats" class="nav-btn flex flex-col items-center justify-center gap-1 text-slate-500 transition-colors">
+                    <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
+                    <span class="text-[10px] font-semibold">Grafici</span>
+                </button>
+                <button onclick="switchTab('settings')" data-tab="settings" class="nav-btn flex flex-col items-center justify-center gap-1 text-slate-500 transition-colors">
+                    <i data-lucide="settings" class="w-5 h-5"></i>
+                    <span class="text-[10px] font-semibold">Opzioni</span>
+                </button>
+            </div>
+        </nav>
+    </div>
+
+    <!-- ================= MODALE NUOVA/MODIFICA SOMMINISTRAZIONE ================= -->
+    <div id="dose-modal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/80 backdrop-blur-sm">
+        <div class="w-full max-w-lg max-h-[92vh] bg-slate-900 border-t sm:border border-slate-800 rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-slide-up">
+            <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between shrink-0">
+                <h3 id="modal-title" class="text-base font-bold text-white">Nuova Somministrazione</h3>
+                <button type="button" onclick="closeModal()" class="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center text-slate-400 hover:text-white">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <form id="dose-form" onsubmit="saveDose(event)" class="flex-1 overflow-y-auto no-scrollbar p-5 space-y-4">
+                <input type="hidden" id="edit-id">
+
+                <!-- Data e Ora -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1.5">Data e Ora</label>
+                    <input type="datetime-local" id="input-date" required class="w-full bg-slate-800/80 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none focus:border-indigo-500">
+                </div>
+
+                <!-- Selettore Fiala Utilizzata -->
+                <div class="space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <label class="block text-xs font-semibold text-slate-400">Fiala utilizzata</label>
+                        <button type="button" onclick="closeModal(); openVialModal();" class="text-[11px] font-semibold text-teal-400 hover:text-teal-300">+ Nuova fiala</button>
+                    </div>
+                    <select id="input-vial-id" onchange="handleVialSelectionChange()" class="w-full bg-slate-800/80 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none focus:border-teal-500">
+                        <option value="">Nessuna fiala collegata</option>
+                    </select>
+                    <p id="modal-vial-remaining-preview" class="hidden text-[11px] font-medium px-2.5 py-1.5 rounded-lg border"></p>
+                </div>
+
+                <!-- Dosaggio (mg) con selettore rapido e input libero -->
+                <div class="space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <label class="block text-xs font-semibold text-slate-400">Dosaggio (mg)</label>
+                        <span class="text-[10px] text-slate-500">Seleziona o inserisci valore libero</span>
+                    </div>
+                    <div id="dosage-selector" class="grid grid-cols-3 gap-2">
+                        <!-- Generato via JS -->
+                    </div>
+                    <div class="relative">
+                        <input type="number" id="input-dosage-mg" step="0.05" min="0.05" max="30" required placeholder="es. 2.5 o 1.25" oninput="handleMgInput()" class="w-full bg-slate-800/80 border border-slate-700 rounded-xl pl-3.5 pr-12 py-2.5 text-sm font-bold text-indigo-300 outline-none focus:border-indigo-500">
+                        <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 font-medium">mg</span>
+                    </div>
+                </div>
+
+                <!-- Volume (ml) e Unità Siringa U-100 -->
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between">
+                        <label class="block text-xs font-semibold text-slate-400">Volume (ml) <span class="text-slate-500 font-normal">• siringa insulina</span></label>
+                        <span id="units-preview" class="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-teal-500/15 text-teal-300 border border-teal-500/25">0 U (U-100)</span>
+                    </div>
+                    <div class="relative">
+                        <input type="number" id="input-volume-ml" step="0.01" min="0" max="5" placeholder="es. 0.25" oninput="handleMlInput()" class="w-full bg-slate-800/80 border border-slate-700 rounded-xl pl-3.5 pr-12 py-2.5 text-sm font-bold text-teal-300 outline-none focus:border-teal-500">
+                        <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 font-medium">ml</span>
+                    </div>
+                </div>
+
+                <!-- Calcolatore opzionale da ricostituzione flacone -->
+                <div class="rounded-2xl bg-slate-800/40 border border-slate-700/70 p-3.5 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+                            <i data-lucide="flask-conical" class="w-3.5 h-3.5 text-teal-400"></i>
+                            Calcola da ricostituzione flacone
+                        </span>
+                        <span id="calc-conc-badge" class="text-[10px] font-semibold text-indigo-300 bg-indigo-500/15 px-2 py-0.5 rounded-md hidden"></span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div>
+                            <label class="block text-[10px] text-slate-400 mb-1">Totale flacone (mg)</label>
+                            <input type="number" id="calc-vial-mg" step="0.5" min="1" placeholder="es. 15" oninput="updateCalcBadge()" class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white outline-none focus:border-teal-500">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] text-slate-400 mb-1">Acqua batt. (ml)</label>
+                            <input type="number" id="calc-vial-ml" step="0.1" min="0.1" placeholder="es. 1.5" oninput="updateCalcBadge()" class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white outline-none focus:border-teal-500">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" onclick="calcMlFromMg()" class="py-1.5 px-2 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/30 text-teal-300 text-[11px] font-semibold transition-all">
+                            Calcola ml da mg
+                        </button>
+                        <button type="button" onclick="calcMgFromMl()" class="py-1.5 px-2 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-indigo-300 text-[11px] font-semibold transition-all">
+                            Calcola mg da ml
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Sede di Iniezione -->
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <label class="text-xs font-semibold text-slate-400">Sede di Iniezione</label>
+                        <span id="modal-site-hint" class="text-[10px] font-medium text-teal-400">Suggerita rotazione</span>
+                    </div>
+                    <div id="site-selector" class="grid grid-cols-2 gap-2">
+                        <!-- Generato via JS -->
+                    </div>
+                </div>
+
+                <!-- Peso Attuale Opzionale -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1.5">Peso attuale (kg) <span class="text-slate-500 font-normal">• opzionale</span></label>
+                    <div class="relative">
+                        <input type="number" id="input-weight" step="0.1" min="30" max="300" placeholder="es. 84.5" class="w-full bg-slate-800/80 border border-slate-700 rounded-xl pl-3.5 pr-10 py-2.5 text-sm text-white outline-none focus:border-teal-500">
+                        <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 font-medium">kg</span>
+                    </div>
+                </div>
+
+                <!-- Effetti Collaterali -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-2">Effetti Collaterali</label>
+                    <div id="side-effects-selector" class="flex flex-wrap gap-2">
+                        <!-- Generato via JS -->
+                    </div>
+                </div>
+
+                <!-- Note Libere -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1.5">Note <span class="text-slate-500 font-normal">• lotto penna, sensazioni, pasti</span></label>
+                    <textarea id="input-notes" rows="2" placeholder="Aggiungi dettagli utili..." class="w-full bg-slate-800/80 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none focus:border-indigo-500 resize-none"></textarea>
+                </div>
+
+                <!-- Azioni Form -->
+                <div class="pt-2 pb-4 flex gap-3">
+                    <button type="button" onclick="closeModal()" class="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-sm py-3 rounded-xl transition-all">
+                        Annulla
+                    </button>
+                    <button type="submit" class="flex-[2] bg-gradient-to-r from-indigo-600 to-teal-500 hover:opacity-95 text-white font-bold text-sm py-3 rounded-xl shadow-lg shadow-indigo-600/20 active:scale-[0.98] transition-all">
+                        Salva Dose
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= MODALE CREA/MODIFICA FIALA ================= -->
+    <div id="vial-modal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/80 backdrop-blur-sm">
+        <div class="w-full max-w-lg max-h-[92vh] bg-slate-900 border-t sm:border border-slate-800 rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-slide-up">
+            <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between shrink-0">
+                <h3 id="vial-modal-title" class="text-base font-bold text-white flex items-center gap-2">
+                    <i data-lucide="flask-conical" class="w-4 h-4 text-teal-400"></i>
+                    Nuova Fiala
+                </h3>
+                <button type="button" onclick="closeVialModal()" class="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center text-slate-400 hover:text-white">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <form id="vial-form" onsubmit="saveVial(event)" class="flex-1 overflow-y-auto no-scrollbar p-5 space-y-4">
+                <input type="hidden" id="edit-vial-id">
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1.5">Nome / Etichetta</label>
+                    <input type="text" id="vial-input-name" required placeholder="es. Fiala #1 - 15mg" class="w-full bg-slate-800/80 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none focus:border-teal-500">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1.5">Data di ricostituzione</label>
+                    <input type="date" id="vial-input-date" required class="w-full bg-slate-800/80 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none focus:border-teal-500">
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="space-y-2">
+                        <label class="block text-xs font-semibold text-slate-400">Totale flacone (mg)</label>
+                        <input type="number" id="vial-input-mg" step="0.5" min="0.5" required placeholder="es. 15" oninput="updateVialModalPreview()" class="w-full bg-slate-800/80 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm font-bold text-indigo-300 outline-none focus:border-indigo-500">
+                        <div class="flex flex-wrap gap-1">
+                            <button type="button" onclick="setVialMgPreset(5)" class="px-2 py-0.5 rounded bg-slate-800 text-[10px] text-slate-300 border border-slate-700">5</button>
+                            <button type="button" onclick="setVialMgPreset(10)" class="px-2 py-0.5 rounded bg-slate-800 text-[10px] text-slate-300 border border-slate-700">10</button>
+                            <button type="button" onclick="setVialMgPreset(15)" class="px-2 py-0.5 rounded bg-slate-800 text-[10px] text-slate-300 border border-slate-700">15</button>
+                            <button type="button" onclick="setVialMgPreset(20)" class="px-2 py-0.5 rounded bg-slate-800 text-[10px] text-slate-300 border border-slate-700">20</button>
+                            <button type="button" onclick="setVialMgPreset(30)" class="px-2 py-0.5 rounded bg-slate-800 text-[10px] text-slate-300 border border-slate-700">30</button>
+                        </div>
+                    </div>
+                    <div class="space-y-2">
+                        <label class="block text-xs font-semibold text-slate-400">Acqua batt. (ml)</label>
+                        <input type="number" id="vial-input-ml" step="0.1" min="0.1" required placeholder="es. 1.5" oninput="updateVialModalPreview()" class="w-full bg-slate-800/80 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm font-bold text-teal-300 outline-none focus:border-teal-500">
+                        <div class="flex flex-wrap gap-1">
+                            <button type="button" onclick="setVialMlPreset(1)" class="px-2 py-0.5 rounded bg-slate-800 text-[10px] text-slate-300 border border-slate-700">1 ml</button>
+                            <button type="button" onclick="setVialMlPreset(2)" class="px-2 py-0.5 rounded bg-slate-800 text-[10px] text-slate-300 border border-slate-700">2 ml</button>
+                            <button type="button" onclick="setVialMlPreset(3)" class="px-2 py-0.5 rounded bg-slate-800 text-[10px] text-slate-300 border border-slate-700">3 ml</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Anteprima Concentrazione -->
+                <div class="rounded-2xl bg-indigo-950/40 border border-indigo-500/30 p-3.5 flex items-center justify-between">
+                    <span class="text-xs font-medium text-indigo-200">Concentrazione calcolata</span>
+                    <span id="vial-modal-conc-preview" class="text-sm font-extrabold text-teal-300">-- mg/ml</span>
+                </div>
+
+                <!-- Imposta come attiva -->
+                <label class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-800/60 border border-slate-700/80 cursor-pointer">
+                    <div>
+                        <p class="text-xs font-bold text-white">Imposta come fiala attiva</p>
+                        <p class="text-[11px] text-slate-400">Archivia o mette in pausa quella attuale</p>
+                    </div>
+                    <input type="checkbox" id="vial-input-active" checked class="w-5 h-5 accent-teal-500 rounded">
+                </label>
+
+                <!-- Note opzionali -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1.5">Note <span class="text-slate-500 font-normal">• lotto, scadenza, fornitore</span></label>
+                    <textarea id="vial-input-notes" rows="2" placeholder="Dettagli facoltativi..." class="w-full bg-slate-800/80 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none focus:border-teal-500 resize-none"></textarea>
+                </div>
+
+                <div class="pt-2 pb-4 flex gap-3">
+                    <button type="button" onclick="closeVialModal()" class="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-sm py-3 rounded-xl transition-all">
+                        Annulla
+                    </button>
+                    <button type="submit" class="flex-[2] bg-gradient-to-r from-teal-500 to-indigo-600 hover:opacity-95 text-white font-bold text-sm py-3 rounded-xl shadow-lg shadow-teal-500/20 active:scale-[0.98] transition-all">
+                        Salva Fiala
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modale Conferma Personalizzata (Nessun alert/confirm nativo) -->
+    <div id="confirm-modal" class="hidden fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+        <div class="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-2xl space-y-4 animate-fade-in">
+            <div class="w-11 h-11 rounded-2xl bg-rose-500/15 border border-rose-500/25 flex items-center justify-center text-rose-400">
+                <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <h3 id="confirm-title" class="text-base font-bold text-white">Sei sicuro?</h3>
+                <p id="confirm-desc" class="text-xs text-slate-400 mt-1">Questa azione non può essere annullata.</p>
+            </div>
+            <div class="flex gap-2.5 pt-2">
+                <button onclick="closeConfirmModal()" class="flex-1 bg-slate-800 text-slate-300 text-xs font-semibold py-2.5 rounded-xl">Annulla</button>
+                <button id="confirm-action-btn" class="flex-1 bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold py-2.5 rounded-xl">Conferma</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notifiche -->
+    <div id="toast" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-[70] bg-slate-800 border border-slate-700 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-2xl flex items-center gap-2 whitespace-nowrap animate-fade-in">
+        <i id="toast-icon" data-lucide="check-circle-2" class="w-4 h-4 text-teal-400"></i>
+        <span id="toast-msg">Salvato!</span>
+    </div>
+
+    <script>
+        /* =========================================================
+         * 1. CONFIGURAZIONE PWA DINAMICA (Manifest via Blob URL)
+         * ========================================================= */
+        (function initPWAManifest() {
+            const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+                <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#6366f1"/><stop offset="100%" stop-color="#14b8a6"/></linearGradient></defs>
+                <rect width="512" height="512" rx="112" fill="url(#g)"/>
+                <path d="M350 162l-26 26-26-26 26-26 26 26zm-48 48l-140 140-36 36c-8 8-8 20 0 28s20 8 28 0l36-36 140-140-28-28z" fill="#fff"/>
+            </svg>`;
+            const iconDataUrl = 'data:image/svg+xml;base64,' + btoa(svgIcon);
+
+            const manifest = {
+                name: "MounjaroLog - Tracker Somministrazioni",
+                short_name: "MounjaroLog",
+                start_url: ".",
+                display: "standalone",
+                background_color: "#090d16",
+                theme_color: "#0f172a",
+                orientation: "portrait",
+                icons: [
+                    { src: iconDataUrl, sizes: "192x192", type: "image/svg+xml" },
+                    { src: iconDataUrl, sizes: "512x512", type: "image/svg+xml" }
+                ]
+            };
+            const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+            const manifestLink = document.createElement('link');
+            manifestLink.rel = 'manifest';
+            manifestLink.href = URL.createObjectURL(blob);
+            document.head.appendChild(manifestLink);
+
+            // Imposta apple-touch-icon dinamica
+            const appleIcon = document.createElement('link');
+            appleIcon.rel = 'apple-touch-icon';
+            appleIcon.href = iconDataUrl;
+            document.head.appendChild(appleIcon);
+        })();
+
+        /* =========================================================
+         * 2. COSTANTI E STATO DELL'APPLICAZIONE
+         * ========================================================= */
+        const STORAGE_KEY = 'mounjaro_tracker_doses_v1';
+        const VIALS_KEY = 'mounjaro_tracker_vials_v1';
+        const SETTINGS_KEY = 'mounjaro_tracker_settings_v1';
+
+        const DOSAGES = ['2.5', '5', '7.5', '10', '12.5', '15'];
+        const INJECTION_SITES = [
+            'Addome Alto Dx', 'Addome Alto Sx',
+            'Addome Basso Dx', 'Addome Basso Sx',
+            'Coscia Dx', 'Coscia Sx',
+            'Braccio Dx', 'Braccio Sx'
+        ];
+        const SIDE_EFFECTS = [
+            'Nessuno', 'Nausea', 'Affaticamento', 'Mal di testa',
+            'Reflusso', 'Stitichezza', 'Inappetenza', 'Dolore locale'
+        ];
+
+        let doses = [];
+        let vials = [];
+        let settings = { intervalDays: 7, vialMg: '', vialMl: '' };
+        let weightChartInstance = null;
+
+        // Selezione temporanea nella modale
+        let selectedDosage = '2.5';
+        let selectedSite = 'Addome Alto Dx';
+        let selectedSideEffects = ['Nessuno'];
+
+        /* =========================================================
+         * 3. GESTIONE DATI (LocalStorage)
+         * ========================================================= */
+        function loadData() {
+            try {
+                const rawDoses = localStorage.getItem(STORAGE_KEY);
+                doses = rawDoses ? JSON.parse(rawDoses) : [];
+                doses.sort((a, b) => new Date(b.date) - new Date(a.date));
+
+                const rawVials = localStorage.getItem(VIALS_KEY);
+                vials = rawVials ? JSON.parse(rawVials) : [];
+
+                const rawSettings = localStorage.getItem(SETTINGS_KEY);
+                if (rawSettings) {
+                    settings = { ...settings, ...JSON.parse(rawSettings) };
+                }
+                document.getElementById('setting-interval').value = settings.intervalDays;
+                document.getElementById('setting-vial-mg').value = settings.vialMg || '';
+                document.getElementById('setting-vial-ml').value = settings.vialMl || '';
+                updateSettingsConcentrationPreview();
+            } catch (err) {
+                console.error('Errore nel caricamento dati:', err);
+                showToast('Errore caricamento dati locali', true);
+            }
+        }
+
+        function persistDoses() {
+            doses.sort((a, b) => new Date(b.date) - new Date(a.date));
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(doses));
+        }
+
+        function persistVials() {
+            localStorage.setItem(VIALS_KEY, JSON.stringify(vials));
+        }
+
+        function saveSettings() {
+            const val = parseInt(document.getElementById('setting-interval').value, 10);
+            if (!isNaN(val) && val >= 1 && val <= 30) {
+                settings.intervalDays = val;
+            }
+            const vMg = document.getElementById('setting-vial-mg').value;
+            const vMl = document.getElementById('setting-vial-ml').value;
+            settings.vialMg = vMg ? parseFloat(vMg) : '';
+            settings.vialMl = vMl ? parseFloat(vMl) : '';
+            localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+            updateSettingsConcentrationPreview();
+            renderAll();
+            showToast('Impostazioni salvate');
+        }
+
+        function updateSettingsConcentrationPreview() {
+            const el = document.getElementById('setting-concentration-preview');
+            const vMg = parseFloat(settings.vialMg);
+            const vMl = parseFloat(settings.vialMl);
+            if (vMg > 0 && vMl > 0) {
+                el.textContent = `Concentrazione salvata: ${(vMg / vMl).toFixed(2)} mg/ml (${vMg} mg in ${vMl} ml)`;
+            } else {
+                el.textContent = '';
+            }
+        }
+
+        /* =========================================================
+         * 4. LOGICA INTELLIGENTE (Countdown, Rotazione, Helper Modale)
+         * ========================================================= */
+        function getSuggestedSite() {
+            if (doses.length === 0) return INJECTION_SITES[0];
+            const lastSite = doses[0].site;
+            const idx = INJECTION_SITES.indexOf(lastSite);
+            if (idx === -1) return INJECTION_SITES[0];
+            return INJECTION_SITES[(idx + 1) % INJECTION_SITES.length];
+        }
+
+        function getNextDoseInfo() {
+            const suggestedSite = getSuggestedSite();
+            if (doses.length === 0) {
+                return {
+                    countdown: 'Oggi',
+                    dateText: 'Registra la tua prima somministrazione',
+                    amount: '2.5',
+                    volumeText: '-- ml • -- U',
+                    site: suggestedSite,
+                    status: 'today'
+                };
+            }
+
+            const lastDose = doses[0];
+            const lastDate = new Date(lastDose.date);
+            const intervalDays = parseInt(settings.intervalDays, 10) || 7;
+            const nextDate = new Date(lastDate.getTime() + intervalDays * 86400000);
+
+            const now = new Date();
+            const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const startOfNext = new Date(nextDate.getFullYear(), nextDate.getMonth(), nextDate.getDate());
+            const diffDays = Math.round((startOfNext - startOfToday) / 86400000);
+
+            let countdown = '';
+            let status = 'upcoming';
+            if (diffDays < 0) {
+                const absDays = Math.abs(diffDays);
+                countdown = `Ritardo di ${absDays} gg`;
+                status = 'overdue';
+            } else if (diffDays === 0) {
+                countdown = 'Oggi!';
+                status = 'today';
+            } else if (diffDays === 1) {
+                countdown = 'Domani';
+                status = 'upcoming';
+            } else {
+                countdown = `Tra ${diffDays} giorni`;
+                status = 'upcoming';
+            }
+
+            const dateText = nextDate.toLocaleDateString('it-IT', {
+                weekday: 'long',
+                day: 'numeric',
+                month: 'long'
+            });
+
+            const hasVol = lastDose.volumeMl !== null && lastDose.volumeMl !== undefined && lastDose.volumeMl !== '' && !isNaN(lastDose.volumeMl);
+            const units = hasVol ? (lastDose.units ?? Math.round(parseFloat(lastDose.volumeMl) * 100)) : null;
+            const volumeText = hasVol ? `${parseFloat(lastDose.volumeMl)} ml • ${units} U` : '-- ml • -- U';
+
+            return {
+                countdown,
+                dateText: dateText.charAt(0).toUpperCase() + dateText.slice(1),
+                amount: lastDose.dosage,
+                volumeText,
+                site: suggestedSite,
+                status
+            };
+        }
+
+        function updateUnitsPreview(ml) {
+            const el = document.getElementById('units-preview');
+            if (!el) return;
+            if (ml !== null && ml !== undefined && !isNaN(ml) && ml > 0) {
+                el.textContent = `${Math.round(ml * 100)} U (U-100)`;
+            } else {
+                el.textContent = '0 U (U-100)';
+            }
+        }
+
+        function updateCalcBadge() {
+            const badge = document.getElementById('calc-conc-badge');
+            if (!badge) return;
+            const vMg = parseFloat(document.getElementById('calc-vial-mg').value);
+            const vMl = parseFloat(document.getElementById('calc-vial-ml').value);
+            if (vMg > 0 && vMl > 0) {
+                badge.textContent = `${(vMg / vMl).toFixed(2)} mg/ml`;
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+        }
+
+        function renderModalSelectors() {
+            const dosageEl = document.getElementById('dosage-selector');
+            if (dosageEl) {
+                dosageEl.innerHTML = DOSAGES.map(mg => {
+                    const active = String(selectedDosage) === String(mg);
+                    return `<button type="button" onclick="selectDosage('${mg}')" class="py-2 rounded-xl text-xs font-bold border transition-all ${active ? 'bg-indigo-600 border-indigo-400 text-white shadow-lg shadow-indigo-600/25' : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:border-slate-500'}">${mg} mg</button>`;
+                }).join('');
+            }
+
+            const siteEl = document.getElementById('site-selector');
+            if (siteEl) {
+                siteEl.innerHTML = INJECTION_SITES.map(site => {
+                    const active = selectedSite === site;
+                    return `<button type="button" onclick="selectSite('${site}')" class="py-2 px-2.5 rounded-xl text-xs font-semibold border transition-all truncate ${active ? 'bg-teal-500/20 border-teal-400 text-teal-200' : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:border-slate-500'}">${site}</button>`;
+                }).join('');
+            }
+
+            const effEl = document.getElementById('side-effects-selector');
+            if (effEl) {
+                effEl.innerHTML = SIDE_EFFECTS.map(eff => {
+                    const active = selectedSideEffects.includes(eff);
+                    return `<button type="button" onclick="toggleSideEffect('${eff}')" class="px-3 py-1.5 rounded-full text-[11px] font-semibold border transition-all ${active ? (eff === 'Nessuno' ? 'bg-teal-500/20 border-teal-400 text-teal-300' : 'bg-amber-500/20 border-amber-400 text-amber-300') : 'bg-slate-800/80 border-slate-700 text-slate-400 hover:border-slate-500'}">${eff}</button>`;
+                }).join('');
+            }
+        }
+
+        /* =========================================================
+         * 4.5 LOGICA FIALE (VIALS)
+         * ========================================================= */
+        function getActiveVial() {
+            return vials.find(v => v.status === 'active') || null;
+        }
+
+        function getVialStats(vial, excludeDoseId = null) {
+            const totalMg = parseFloat(vial.totalMg) || 0;
+            const totalMl = parseFloat(vial.totalMl) || 0;
+            const conc = totalMl > 0 ? totalMg / totalMl : 0;
+
+            const linkedDoses = doses.filter(d => d.vialId === vial.id && d.id !== excludeDoseId);
+            const usedMg = linkedDoses.reduce((sum, d) => sum + (parseFloat(d.dosage) || 0), 0);
+            const usedMl = linkedDoses.reduce((sum, d) => {
+                if (d.volumeMl !== null && d.volumeMl !== undefined && d.volumeMl !== '' && !isNaN(d.volumeMl)) {
+                    return sum + parseFloat(d.volumeMl);
+                }
+                return sum + (conc > 0 ? (parseFloat(d.dosage) || 0) / conc : 0);
+            }, 0);
+
+            const remMg = Math.max(0, totalMg - usedMg);
+            const remMl = Math.max(0, totalMl - usedMl);
+            const pct = totalMg > 0 ? Math.min(100, Math.max(0, (remMg / totalMg) * 100)) : 0;
+
+            const refDoseMg = doses.length > 0 ? (parseFloat(doses[0].dosage) || 2.5) : 2.5;
+            const estDoses = refDoseMg > 0 ? Math.floor(remMg / refDoseMg) : 0;
+            const isLow = pct < 20 || remMg < refDoseMg;
+
+            return {
+                totalMg, totalMl, conc,
+                usedMg, usedMl,
+                remMg, remMl, pct,
+                doseCount: linkedDoses.length,
+                refDoseMg, estDoses, isLow
+            };
+        }
+
+        function buildActiveVialCardHTML(vial) {
+            if (!vial) {
+                return `
+                    <div class="rounded-3xl bg-slate-900/90 border border-dashed border-slate-700/90 p-5 flex items-center justify-between gap-4">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="w-11 h-11 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center shrink-0 text-slate-400">
+                                <i data-lucide="flask-conical" class="w-5 h-5"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <p class="text-sm font-bold text-slate-200">Nessuna fiala attiva</p>
+                                <p class="text-xs text-slate-400 mt-0.5">Crea una fiala per monitorare mg e ml residui.</p>
+                            </div>
+                        </div>
+                        <button onclick="openVialModal()" class="shrink-0 bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-bold px-3.5 py-2.5 rounded-xl active:scale-95 transition-all">
+                            + Nuova fiala
+                        </button>
+                    </div>
+                `;
+            }
+
+            const s = getVialStats(vial);
+            const barColor = s.pct <= 20 ? 'bg-rose-500' : (s.pct <= 50 ? 'bg-amber-400' : 'bg-teal-400');
+            const textColor = s.pct <= 20 ? 'text-rose-400' : (s.pct <= 50 ? 'text-amber-300' : 'text-teal-300');
+            const dateStr = vial.reconstitutedDate ? new Date(vial.reconstitutedDate).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '--';
+
+            return `
+                <div class="rounded-3xl bg-slate-900/95 border ${s.isLow ? 'border-rose-500/40' : 'border-teal-500/30'} p-5 space-y-3.5 shadow-xl">
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="w-10 h-10 rounded-xl bg-teal-500/15 border border-teal-500/30 flex items-center justify-center shrink-0 text-teal-400">
+                                <i data-lucide="flask-conical" class="w-5 h-5"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2">
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-500/15 text-teal-300 border border-teal-500/25">ATTIVA</span>
+                                    <span class="text-[11px] text-slate-400 truncate">${s.conc.toFixed(2)} mg/ml</span>
+                                </div>
+                                <h3 class="text-sm font-bold text-white truncate mt-0.5">${escapeHTML(vial.name)}</h3>
+                                <p class="text-[11px] text-slate-400">Ricostituita il ${dateStr}</p>
+                            </div>
+                        </div>
+                        <button onclick="openVialModal()" class="shrink-0 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-teal-300 text-[11px] font-bold px-3 py-1.5 rounded-xl transition-all">
+                            + Nuova fiala
+                        </button>
+                    </div>
+
+                    ${s.isLow ? `
+                        <div class="flex items-center gap-2 px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-semibold">
+                            <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0"></i>
+                            <span>Fiala in esaurimento: preparane una nuova</span>
+                        </div>
+                    ` : ''}
+
+                    <div class="space-y-1.5">
+                        <div class="flex items-end justify-between text-xs">
+                            <div>
+                                <span class="text-base font-extrabold ${textColor}">${s.remMg.toFixed(2).replace(/\.00$/, '')}</span>
+                                <span class="text-slate-400 font-medium"> / ${s.totalMg} mg</span>
+                            </div>
+                            <div class="text-right">
+                                <span class="font-bold text-indigo-300">${s.remMl.toFixed(2)}</span>
+                                <span class="text-slate-400"> / ${s.totalMl} ml</span>
+                            </div>
+                        </div>
+                        <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+                            <div class="h-full ${barColor} rounded-full transition-all duration-500" style="width: ${s.pct}%"></div>
+                        </div>
+                        <div class="flex items-center justify-between text-[11px] text-slate-400 pt-0.5">
+                            <span>${Math.round(s.pct)}% rimanente</span>
+                            <span>Stima: <strong class="text-slate-200">${s.estDoses} dos${s.estDoses === 1 ? 'e' : 'i'}</strong> (da ${s.refDoseMg} mg)</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        /* =========================================================
+         * 5. RENDERING INTERFACCIA
+         * ========================================================= */
+        function renderAll() {
+            renderHome();
+            renderHistory();
+            renderVials();
+            renderStats();
+            lucide.createIcons();
+        }
+
+        function renderHome() {
+            const nextInfo = getNextDoseInfo();
+            document.getElementById('next-dose-countdown').textContent = nextInfo.countdown;
+            document.getElementById('next-dose-date').textContent = nextInfo.dateText;
+            document.getElementById('next-dose-amount').textContent = nextInfo.amount;
+            document.getElementById('next-dose-volume').textContent = nextInfo.volumeText;
+            document.getElementById('next-site-suggestion').textContent = nextInfo.site;
+
+            // Render card fiala attiva sulla Dashboard
+            document.getElementById('home-active-vial-card').innerHTML = buildActiveVialCardHTML(getActiveVial());
+
+            const badge = document.getElementById('next-dose-badge');
+            if (nextInfo.status === 'overdue') {
+                badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/25 mb-3';
+                badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-rose-400 animate-pulse"></span> Dose Scaduta';
+            } else if (nextInfo.status === 'today') {
+                badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 mb-3';
+                badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-pulse"></span> Giorno di Dose';
+            } else {
+                badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-teal-500/15 text-teal-300 border border-teal-500/25 mb-3';
+                badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-teal-400 animate-pulse"></span> Prossima Dose';
+            }
+
+            // Statistiche Peso
+            const weights = doses.filter(d => d.weight !== null && d.weight !== '' && !isNaN(d.weight));
+            if (weights.length > 0) {
+                const latest = parseFloat(weights[0].weight);
+                const first = parseFloat(weights[weights.length - 1].weight);
+                document.getElementById('stat-current-weight').textContent = latest.toFixed(1);
+                document.getElementById('stat-weight-date').textContent = new Date(weights[0].date).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
+
+                const totalDiff = latest - first;
+                const diffEl = document.getElementById('stat-weight-diff');
+                diffEl.textContent = (totalDiff > 0 ? '+' : '') + totalDiff.toFixed(1);
+                diffEl.className = `text-2xl font-bold ${totalDiff <= 0 ? 'text-teal-400' : 'text-rose-400'}`;
+
+                if (weights.length >= 2) {
+                    const prev = parseFloat(weights[1].weight);
+                    const weeklyDiff = latest - prev;
+                    document.getElementById('stat-weight-weekly').textContent = `Ultima dose: ${weeklyDiff > 0 ? '+' : ''}${weeklyDiff.toFixed(1)} kg`;
+                } else {
+                    document.getElementById('stat-weight-weekly').textContent = 'Prima misurazione';
+                }
+            } else {
+                document.getElementById('stat-current-weight').textContent = '--';
+                document.getElementById('stat-weight-date').textContent = 'Nessun peso inserito';
+                document.getElementById('stat-weight-diff').textContent = '--';
+                document.getElementById('stat-weight-weekly').textContent = 'Ultima dose: --';
+            }
+
+            // Lista recente (ultime 3)
+            const recentEl = document.getElementById('home-recent-list');
+            if (doses.length === 0) {
+                recentEl.innerHTML = `
+                    <div class="rounded-2xl bg-slate-900/50 border border-dashed border-slate-800 p-6 text-center text-slate-500 text-xs">
+                        Nessuna somministrazione ancora registrata.<br>Tocca "Registra Somministrazione" per iniziare.
+                    </div>`;
+            } else {
+                recentEl.innerHTML = doses.slice(0, 3).map(d => createDoseCardHTML(d, false)).join('');
+            }
+        }
+
+        function renderHistory() {
+            const filter = document.getElementById('history-filter').value;
+            const filtered = filter === 'all' ? doses : doses.filter(d => String(d.dosage) === filter);
+            
+            document.getElementById('history-count').textContent = `${filtered.length} somministrazion${filtered.length === 1 ? 'e' : 'i'}`;
+            const listEl = document.getElementById('history-list');
+
+            if (filtered.length === 0) {
+                listEl.innerHTML = `
+                    <div class="rounded-2xl bg-slate-900/50 border border-dashed border-slate-800 p-8 text-center text-slate-500 text-xs">
+                        Nessuna voce trovata per questo filtro.
+                    </div>`;
+            } else {
+                listEl.innerHTML = filtered.map(d => createDoseCardHTML(d, true)).join('');
+            }
+            lucide.createIcons();
+        }
+
+        function createDoseCardHTML(dose, showActions) {
+            const dateObj = new Date(dose.date);
+            const dateStr = dateObj.toLocaleDateString('it-IT', { day: '2-digit', month: 'short', year: 'numeric' });
+            const timeStr = dateObj.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+            const effects = (dose.sideEffects || []).filter(e => e !== 'Nessuno');
+            const hasVolume = dose.volumeMl !== null && dose.volumeMl !== undefined && dose.volumeMl !== '';
+            const unitsVal = hasVolume ? (dose.units ?? Math.round(parseFloat(dose.volumeMl) * 100)) : null;
+            const linkedVial = dose.vialId ? vials.find(v => v.id === dose.vialId) : null;
+
+            return `
+                <div class="rounded-2xl bg-slate-900/90 border border-slate-800/80 p-4 space-y-2.5">
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="flex items-center gap-3">
+                            <div class="w-11 h-11 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex flex-col items-center justify-center shrink-0">
+                                <span class="text-sm font-extrabold text-indigo-300 leading-none">${dose.dosage}</span>
+                                <span class="text-[9px] text-indigo-400/80 font-semibold">mg</span>
+                            </div>
+                            <div>
+                                <p class="text-sm font-bold text-white">${dateStr} <span class="text-xs font-normal text-slate-500">• ${timeStr}</span></p>
+                                <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-0.5">
+                                    ${hasVolume ? `
+                                        <span class="text-[11px] font-semibold text-indigo-300 flex items-center gap-1">
+                                            <i data-lucide="droplet" class="w-3 h-3"></i> ${parseFloat(dose.volumeMl)} ml • ${unitsVal} U
+                                        </span>
+                                    ` : ''}
+                                    <p class="text-xs text-teal-400 flex items-center gap-1">
+                                        <i data-lucide="map-pin" class="w-3 h-3"></i> ${dose.site}
+                                    </p>
+                                    ${linkedVial ? `
+                                        <span class="text-[10px] font-medium text-purple-300 bg-purple-500/10 border border-purple-500/20 px-1.5 py-0.5 rounded flex items-center gap-1">
+                                            <i data-lucide="flask-conical" class="w-2.5 h-2.5"></i> ${escapeHTML(linkedVial.name)}
+                                        </span>
+                                    ` : ''}
+                                </div>
+                            </div>
+                        </div>
+                        ${dose.weight ? `
+                            <div class="text-right">
+                                <span class="inline-block bg-slate-800 border border-slate-700/80 px-2.5 py-1 rounded-xl text-xs font-bold text-white">${parseFloat(dose.weight).toFixed(1)} <span class="text-[10px] text-slate-400 font-normal">kg</span></span>
+                            </div>
+                        ` : ''}
+                    </div>
+
+                    ${(effects.length > 0 || dose.notes) ? `
+                        <div class="pt-2 border-t border-slate-800/60 space-y-2">
+                            ${effects.length > 0 ? `
+                                <div class="flex flex-wrap gap-1.5">
+                                    ${effects.map(e => `<span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/20">${e}</span>`).join('')}
+                                </div>
+                            ` : ''}
+                            ${dose.notes ? `<p class="text-xs text-slate-400 italic">"${escapeHTML(dose.notes)}"</p>` : ''}
+                        </div>
+                    ` : ''}
+
+                    ${showActions ? `
+                        <div class="pt-2 border-t border-slate-800/60 flex justify-end gap-2">
+                            <button onclick="openModal('${dose.id}')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-semibold flex items-center gap-1">
+                                <i data-lucide="pencil" class="w-3 h-3"></i> Modifica
+                            </button>
+                            <button onclick="askDeleteDose('${dose.id}')" class="px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-[11px] font-semibold flex items-center gap-1">
+                                <i data-lucide="trash-2" class="w-3 h-3"></i> Elimina
+                            </button>
+                        </div>
+                    ` : ''}
+                </div>
+            `;
+        }
+
+        function renderVials() {
+            const activeVial = getActiveVial();
+            const otherVials = vials.filter(v => !activeVial || v.id !== activeVial.id);
+
+            document.getElementById('vials-count').textContent = `${vials.length} fial${vials.length === 1 ? 'a' : 'e'} registrat${vials.length === 1 ? 'a' : 'e'}`;
+            document.getElementById('vials-active-container').innerHTML = buildActiveVialCardHTML(activeVial);
+
+            const listEl = document.getElementById('vials-list');
+            if (otherVials.length === 0) {
+                listEl.innerHTML = `
+                    <div class="rounded-2xl bg-slate-900/50 border border-dashed border-slate-800 p-6 text-center text-slate-500 text-xs">
+                        Nessun'altra fiala archiviata o in pausa.
+                    </div>`;
+            } else {
+                listEl.innerHTML = otherVials.map(v => {
+                    const s = getVialStats(v);
+                    const dateStr = v.reconstitutedDate ? new Date(v.reconstitutedDate).toLocaleDateString('it-IT', { day: '2-digit', month: 'short', year: 'numeric' }) : '--';
+                    const isFinished = v.status === 'finished';
+                    return `
+                        <div class="rounded-2xl bg-slate-900/90 border border-slate-800/80 p-4 space-y-3">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-2">
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${isFinished ? 'bg-slate-800 text-slate-400' : 'bg-amber-500/15 text-amber-300 border border-amber-500/25'}">
+                                            ${isFinished ? 'TERMINATA' : 'IN PAUSA'}
+                                        </span>
+                                        <span class="text-[11px] text-slate-400">${s.conc.toFixed(2)} mg/ml</span>
+                                    </div>
+                                    <h4 class="text-sm font-bold text-white truncate mt-1">${escapeHTML(v.name)}</h4>
+                                    <p class="text-[11px] text-slate-500">Ricostituita: ${dateStr} • ${s.doseCount} dos${s.doseCount === 1 ? 'e' : 'i'} fatte</p>
+                                </div>
+                                <div class="text-right shrink-0">
+                                    <p class="text-xs font-bold text-slate-200">${s.remMg.toFixed(2).replace(/\.00$/, '')} / ${s.totalMg} mg</p>
+                                    <p class="text-[11px] text-slate-400">${s.remMl.toFixed(2)} / ${s.totalMl} ml</p>
+                                </div>
+                            </div>
+                            ${v.notes ? `<p class="text-xs text-slate-400 italic">"${escapeHTML(v.notes)}"</p>` : ''}
+                            <div class="pt-2 border-t border-slate-800/60 flex flex-wrap justify-end gap-2">
+                                <button onclick="setActiveVial('${v.id}')" class="px-2.5 py-1.5 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 text-teal-300 text-[11px] font-semibold flex items-center gap-1">
+                                    <i data-lucide="check-circle-2" class="w-3 h-3"></i> Attiva
+                                </button>
+                                ${!isFinished ? `
+                                    <button onclick="markVialFinished('${v.id}')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-semibold flex items-center gap-1">
+                                        <i data-lucide="archive" class="w-3 h-3"></i> Archivia
+                                    </button>
+                                ` : ''}
+                                <button onclick="openVialModal('${v.id}')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-semibold flex items-center gap-1">
+                                    <i data-lucide="pencil" class="w-3 h-3"></i> Modifica
+                                </button>
+                                <button onclick="askDeleteVial('${v.id}')" class="px-2.5 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-[11px] font-semibold flex items-center gap-1">
+                                    <i data-lucide="trash-2" class="w-3 h-3"></i> Elimina
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+            lucide.createIcons();
+        }
+
+        function renderStats() {
+            document.getElementById('stat-total-doses').textContent = doses.length;
+
+            // Calcolo frequenza media
+            if (doses.length >= 2) {
+                const sortedAsc = [...doses].sort((a, b) => new Date(a.date) - new Date(b.date));
+                let totalDays = 0;
+                for (let i = 1; i < sortedAsc.length; i++) {
+                    totalDays += (new Date(sortedAsc[i].date) - new Date(sortedAsc[i - 1].date)) / 86400000;
+                }
+                const avg = totalDays / (sortedAsc.length - 1);
+                document.getElementById('stat-avg-interval').textContent = `${avg.toFixed(1)} gg`;
+            } else {
+                document.getElementById('stat-avg-interval').textContent = '-- gg';
+            }
+
+            // Distribuzione Dosaggi
+            const distEl = document.getElementById('dosage-distribution');
+            const counts = {};
+            DOSAGES.forEach(d => counts[d] = 0);
+            doses.forEach(d => { counts[d.dosage] = (counts[d.dosage] || 0) + 1; });
+
+            if (doses.length === 0) {
+                distEl.innerHTML = `<p class="text-xs text-slate-500 text-center py-3">Nessun dato disponibile.</p>`;
+            } else {
+                distEl.innerHTML = DOSAGES.map(mg => {
+                    const count = counts[mg];
+                    const pct = doses.length ? Math.round((count / doses.length) * 100) : 0;
+                    if (count === 0) return '';
+                    return `
+                        <div class="space-y-1">
+                            <div class="flex justify-between text-xs">
+                                <span class="font-semibold text-slate-200">${mg} mg</span>
+                                <span class="text-slate-400">${count} dos${count === 1 ? 'e' : 'i'} (${pct}%)</span>
+                            </div>
+                            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                                <div class="h-full bg-gradient-to-r from-indigo-500 to-teal-400 rounded-full transition-all duration-500" style="width: ${pct}%"></div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            renderWeightChart();
+        }
+
+        function renderWeightChart() {
+            const canvas = document.getElementById('weightChart');
+            const emptyState = document.getElementById('weight-chart-empty');
+            const weightEntries = [...doses]
+                .filter(d => d.weight !== null && d.weight !== '' && !isNaN(d.weight))
+                .sort((a, b) => new Date(a.date) - new Date(b.date));
+
+            if (weightEntries.length < 2) {
+                emptyState.classList.remove('hidden');
+                if (weightChartInstance) { weightChartInstance.destroy(); weightChartInstance = null; }
+                return;
+            }
+            emptyState.classList.add('hidden');
+
+            const labels = weightEntries.map(d => new Date(d.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }));
+            const dataPoints = weightEntries.map(d => parseFloat(d.weight));
+            const dosageLabels = weightEntries.map(d => `${d.dosage} mg`);
+
+            if (weightChartInstance) weightChartInstance.destroy();
+
+            const ctx = canvas.getContext('2d');
+            const gradient = ctx.createLinearGradient(0, 0, 0, 220);
+            gradient.addColorStop(0, 'rgba(20, 184, 166, 0.35)');
+            gradient.addColorStop(1, 'rgba(20, 184, 166, 0.0)');
+
+            weightChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels,
+                    datasets: [{
+                        label: 'Peso (kg)',
+                        data: dataPoints,
+                        borderColor: '#2dd4bf',
+                        backgroundColor: gradient,
+                        borderWidth: 2.5,
+                        pointBackgroundColor: '#818cf8',
+                        pointBorderColor: '#0f172a',
+                        pointBorderWidth: 2,
+                        pointRadius: 5,
+                        pointHoverRadius: 7,
+                        tension: 0.35,
+                        fill: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: '#1e293b',
+                            titleColor: '#f8fafc',
+                            bodyColor: '#2dd4bf',
+                            borderColor: '#334155',
+                            borderWidth: 1,
+                            padding: 10,
+                            callbacks: {
+                                afterLabel: function(ctx) {
+                                    return `Dosaggio: ${dosageLabels[ctx.dataIndex]}`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: { color: 'rgba(148, 163, 184, 0.08)' },
+                            ticks: { color: '#94a3b8', font: { size: 10 } }
+                        },
+                        y: {
+                            grid: { color: 'rgba(148, 163, 184, 0.08)' },
+                            ticks: { color: '#94a3b8', font: { size: 10 } }
+                        }
+                    }
+                }
+            });
+        }
+
+        /* =========================================================
+         * 6. NAVIGAZIONE TAB
+         * ========================================================= */
+        function switchTab(tab) {
+            ['home', 'history', 'vials', 'stats', 'settings'].forEach(t => {
+                document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tab);
+            });
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                const isActive = btn.dataset.tab === tab;
+                btn.classList.toggle('text-indigo-400', isActive);
+                btn.classList.toggle('text-slate-500', !isActive);
+            });
+            if (tab === 'stats') {
+                setTimeout(renderWeightChart, 50);
+            }
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        /* =========================================================
+         * 7. MODALE E CRUD SOMMINISTRAZIONI
+         * ========================================================= */
+        function populateVialSelect(selectedVialId = '') {
+            const select = document.getElementById('input-vial-id');
+            select.innerHTML = `<option value="">Nessuna fiala collegata</option>` + vials.map(v => {
+                const s = getVialStats(v, document.getElementById('edit-id').value || null);
+                const statusTag = v.status === 'active' ? ' (Attiva)' : (v.status === 'finished' ? ' (Terminata)' : '');
+                return `<option value="${v.id}" ${v.id === selectedVialId ? 'selected' : ''}>${escapeHTML(v.name)}${statusTag} • ${s.remMg.toFixed(1)}mg rimasti</option>`;
+            }).join('');
+        }
+
+        function handleVialSelectionChange() {
+            const vialId = document.getElementById('input-vial-id').value;
+            const vial = vials.find(v => v.id === vialId);
+            if (vial) {
+                document.getElementById('calc-vial-mg').value = vial.totalMg;
+                document.getElementById('calc-vial-ml').value = vial.totalMl;
+                updateCalcBadge();
+                autoSyncVolumeIfConfigured();
+            }
+            updateModalVialRemainingPreview();
+        }
+
+        function updateModalVialRemainingPreview() {
+            const previewEl = document.getElementById('modal-vial-remaining-preview');
+            const vialId = document.getElementById('input-vial-id').value;
+            const vial = vials.find(v => v.id === vialId);
+            if (!vial) {
+                previewEl.classList.add('hidden');
+                return;
+            }
+            const editId = document.getElementById('edit-id').value || null;
+            const s = getVialStats(vial, editId);
+            const doseMg = parseFloat(document.getElementById('input-dosage-mg').value) || 0;
+            const doseMl = parseFloat(document.getElementById('input-volume-ml').value) || (s.conc > 0 ? doseMg / s.conc : 0);
+
+            const afterMg = s.remMg - doseMg;
+            const afterMl = s.remMl - doseMl;
+
+            previewEl.classList.remove('hidden');
+            if (afterMg < -0.01) {
+                previewEl.className = 'text-[11px] font-semibold px-2.5 py-1.5 rounded-lg border bg-rose-500/15 border-rose-500/30 text-rose-300';
+                previewEl.textContent = `Attenzione: questa dose supera il residuo di ${Math.abs(afterMg).toFixed(2)} mg!`;
+            } else {
+                previewEl.className = 'text-[11px] font-medium px-2.5 py-1.5 rounded-lg border bg-teal-500/10 border-teal-500/25 text-teal-300';
+                previewEl.textContent = `Residuo dopo questa dose: ${Math.max(0, afterMg).toFixed(2)} mg / ${Math.max(0, afterMl).toFixed(2)} ml`;
+            }
+        }
+        function selectDosage(mg) {
+            selectedDosage = mg;
+            document.getElementById('input-dosage-mg').value = mg;
+            renderModalSelectors();
+            autoSyncVolumeIfConfigured();
+            updateModalVialRemainingPreview();
+        }
+
+        function handleMgInput() {
+            const val = document.getElementById('input-dosage-mg').value;
+            selectedDosage = val;
+            renderModalSelectors();
+            autoSyncVolumeIfConfigured();
+            updateModalVialRemainingPreview();
+        }
+
+        function handleMlInput() {
+            const ml = parseFloat(document.getElementById('input-volume-ml').value);
+            updateUnitsPreview(ml);
+            updateModalVialRemainingPreview();
+        }
+
+        function autoSyncVolumeIfConfigured() {
+            const vMg = parseFloat(document.getElementById('calc-vial-mg').value);
+            const vMl = parseFloat(document.getElementById('calc-vial-ml').value);
+            const mg = parseFloat(document.getElementById('input-dosage-mg').value);
+            if (vMg > 0 && vMl > 0 && mg > 0) {
+                const ml = (mg * vMl) / vMg;
+                const rounded = Math.round(ml * 1000) / 1000;
+                document.getElementById('input-volume-ml').value = rounded;
+                updateUnitsPreview(rounded);
+            }
+        }
+
+        function calcMlFromMg() {
+            const vMg = parseFloat(document.getElementById('calc-vial-mg').value);
+            const vMl = parseFloat(document.getElementById('calc-vial-ml').value);
+            const mg = parseFloat(document.getElementById('input-dosage-mg').value);
+            if (!(vMg > 0 && vMl > 0 && mg > 0)) {
+                showToast('Inserisci mg flacone, ml acqua e dose in mg', true);
+                return;
+            }
+            const ml = Math.round(((mg * vMl) / vMg) * 1000) / 1000;
+            document.getElementById('input-volume-ml').value = ml;
+            updateUnitsPreview(ml);
+            showToast(`Calcolato: ${ml} ml (${Math.round(ml * 100)} U)`);
+        }
+
+        function calcMgFromMl() {
+            const vMg = parseFloat(document.getElementById('calc-vial-mg').value);
+            const vMl = parseFloat(document.getElementById('calc-vial-ml').value);
+            const ml = parseFloat(document.getElementById('input-volume-ml').value);
+            if (!(vMg > 0 && vMl > 0 && ml > 0)) {
+                showToast('Inserisci mg flacone, ml acqua e volume in ml', true);
+                return;
+            }
+            const mg = Math.round(((ml * vMg) / vMl) * 100) / 100;
+            selectedDosage = String(mg);
+            document.getElementById('input-dosage-mg').value = mg;
+            renderModalSelectors();
+            updateUnitsPreview(ml);
+            showToast(`Calcolato: ${mg} mg`);
+        }
+
+        function selectSite(site) { selectedSite = site; renderModalSelectors(); }
+        function toggleSideEffect(eff) {
+            if (eff === 'Nessuno') {
+                selectedSideEffects = ['Nessuno'];
+            } else {
+                selectedSideEffects = selectedSideEffects.filter(e => e !== 'Nessuno');
+                if (selectedSideEffects.includes(eff)) {
+                    selectedSideEffects = selectedSideEffects.filter(e => e !== eff);
+                } else {
+                    selectedSideEffects.push(eff);
+                }
+                if (selectedSideEffects.length === 0) selectedSideEffects = ['Nessuno'];
+            }
+            renderModalSelectors();
+        }
+
+        function openModal(editId = null) {
+            const modal = document.getElementById('dose-modal');
+            const editInput = document.getElementById('edit-id');
+            const title = document.getElementById('modal-title');
+            const hint = document.getElementById('modal-site-hint');
+
+            if (editId) {
+                const dose = doses.find(d => d.id === editId);
+                if (!dose) return;
+                title.textContent = 'Modifica Somministrazione';
+                editInput.value = dose.id;
+                document.getElementById('input-date').value = dose.date.slice(0, 16);
+                document.getElementById('input-dosage-mg').value = dose.dosage;
+                document.getElementById('input-volume-ml').value = dose.volumeMl !== undefined && dose.volumeMl !== null ? dose.volumeMl : '';
+                updateUnitsPreview(parseFloat(dose.volumeMl));
+                document.getElementById('input-weight').value = dose.weight || '';
+                document.getElementById('input-notes').value = dose.notes || '';
+                populateVialSelect(dose.vialId || '');
+                const linkedVial = vials.find(v => v.id === dose.vialId);
+                document.getElementById('calc-vial-mg').value = linkedVial ? linkedVial.totalMg : (settings.vialMg || '');
+                document.getElementById('calc-vial-ml').value = linkedVial ? linkedVial.totalMl : (settings.vialMl || '');
+                updateCalcBadge();
+                updateModalVialRemainingPreview();
+                selectedDosage = dose.dosage;
+                selectedSite = dose.site;
+                selectedSideEffects = [...(dose.sideEffects || ['Nessuno'])];
+                hint.textContent = '';
+            } else {
+                title.textContent = 'Nuova Somministrazione';
+                editInput.value = '';
+                const now = new Date();
+                now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+                document.getElementById('input-date').value = now.toISOString().slice(0, 16);
+                document.getElementById('input-weight').value = '';
+                document.getElementById('input-notes').value = '';
+                const activeVial = getActiveVial();
+                populateVialSelect(activeVial ? activeVial.id : '');
+                document.getElementById('calc-vial-mg').value = activeVial ? activeVial.totalMg : (settings.vialMg || '');
+                document.getElementById('calc-vial-ml').value = activeVial ? activeVial.totalMl : (settings.vialMl || '');
+                updateCalcBadge();
+                selectedDosage = doses.length > 0 ? doses[0].dosage : '2.5';
+                document.getElementById('input-dosage-mg').value = selectedDosage;
+                const lastMl = doses.length > 0 && doses[0].volumeMl ? doses[0].volumeMl : '';
+                document.getElementById('input-volume-ml').value = lastMl;
+                updateUnitsPreview(parseFloat(lastMl));
+                if (activeVial) autoSyncVolumeIfConfigured();
+                updateModalVialRemainingPreview();
+                selectedSite = getSuggestedSite();
+                selectedSideEffects = ['Nessuno'];
+                hint.textContent = `Suggerita: ${selectedSite}`;
+            }
+
+            renderModalSelectors();
+            modal.classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeModal() {
+            document.getElementById('dose-modal').classList.add('hidden');
+        }
+
+        function saveDose(e) {
+            e.preventDefault();
+            const editId = document.getElementById('edit-id').value;
+            const dosageVal = document.getElementById('input-dosage-mg').value.trim();
+            const volumeRaw = document.getElementById('input-volume-ml').value.trim();
+            const volumeNum = volumeRaw !== '' ? parseFloat(volumeRaw) : null;
+            const unitsNum = volumeNum !== null && !isNaN(volumeNum) ? Math.round(volumeNum * 100) : null;
+
+            const entry = {
+                id: editId || 'dose_' + Date.now(),
+                date: document.getElementById('input-date').value,
+                dosage: dosageVal || selectedDosage,
+                volumeMl: volumeNum,
+                units: unitsNum,
+                vialId: document.getElementById('input-vial-id').value || null,
+                site: selectedSite,
+                weight: document.getElementById('input-weight').value || null,
+                sideEffects: [...selectedSideEffects],
+                notes: document.getElementById('input-notes').value.trim()
+            };
+
+            if (editId) {
+                const idx = doses.findIndex(d => d.id === editId);
+                if (idx !== -1) doses[idx] = entry;
+                showToast('Somministrazione aggiornata');
+            } else {
+                doses.push(entry);
+                showToast('Somministrazione registrata!');
+            }
+
+            persistDoses();
+            closeModal();
+            renderAll();
+        }
+
+        function askDeleteDose(id) {
+            openConfirmModal(
+                'Elimina somministrazione',
+                'Vuoi davvero eliminare questa voce dallo storico?',
+                () => {
+                    doses = doses.filter(d => d.id !== id);
+                    persistDoses();
+                    renderAll();
+                    showToast('Voce eliminata');
+                }
+            );
+        }
+
+        /* =========================================================
+         * 7.5 MODALE E CRUD FIALE
+         * ========================================================= */
+        function setVialMgPreset(val) {
+            document.getElementById('vial-input-mg').value = val;
+            updateVialModalPreview();
+        }
+
+        function setVialMlPreset(val) {
+            document.getElementById('vial-input-ml').value = val;
+            updateVialModalPreview();
+        }
+
+        function updateVialModalPreview() {
+            const mg = parseFloat(document.getElementById('vial-input-mg').value);
+            const ml = parseFloat(document.getElementById('vial-input-ml').value);
+            const el = document.getElementById('vial-modal-conc-preview');
+            if (mg > 0 && ml > 0) {
+                el.textContent = `${(mg / ml).toFixed(2)} mg/ml`;
+            } else {
+                el.textContent = '-- mg/ml';
+            }
+        }
+
+        function openVialModal(editId = null) {
+            const modal = document.getElementById('vial-modal');
+            const title = document.getElementById('vial-modal-title');
+            const editInput = document.getElementById('edit-vial-id');
+
+            if (editId) {
+                const vial = vials.find(v => v.id === editId);
+                if (!vial) return;
+                title.innerHTML = `<i data-lucide="flask-conical" class="w-4 h-4 text-teal-400"></i> Modifica Fiala`;
+                editInput.value = vial.id;
+                document.getElementById('vial-input-name').value = vial.name;
+                document.getElementById('vial-input-date').value = vial.reconstitutedDate || todayISO();
+                document.getElementById('vial-input-mg').value = vial.totalMg;
+                document.getElementById('vial-input-ml').value = vial.totalMl;
+                document.getElementById('vial-input-active').checked = vial.status === 'active';
+                document.getElementById('vial-input-notes').value = vial.notes || '';
+            } else {
+                title.innerHTML = `<i data-lucide="flask-conical" class="w-4 h-4 text-teal-400"></i> Nuova Fiala`;
+                editInput.value = '';
+                const nextNum = vials.length + 1;
+                const defaultMg = settings.vialMg || 15;
+                document.getElementById('vial-input-name').value = `Fiala #${nextNum} - ${defaultMg}mg`;
+                document.getElementById('vial-input-date').value = todayISO();
+                document.getElementById('vial-input-mg').value = settings.vialMg || 15;
+                document.getElementById('vial-input-ml').value = settings.vialMl || 1.5;
+                document.getElementById('vial-input-active').checked = true;
+                document.getElementById('vial-input-notes').value = '';
+            }
+
+            updateVialModalPreview();
+            modal.classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeVialModal() {
+            document.getElementById('vial-modal').classList.add('hidden');
+        }
+
+        function saveVial(e) {
+            e.preventDefault();
+            const editId = document.getElementById('edit-vial-id').value;
+            const setActive = document.getElementById('vial-input-active').checked;
+            const totalMg = parseFloat(document.getElementById('vial-input-mg').value);
+            const totalMl = parseFloat(document.getElementById('vial-input-ml').value);
+
+            if (setActive) {
+                vials.forEach(v => {
+                    if (v.status === 'active' && v.id !== editId) {
+                        v.status = 'paused';
+                    }
+                });
+            }
+
+            const entry = {
+                id: editId || 'vial_' + Date.now(),
+                name: document.getElementById('vial-input-name').value.trim(),
+                reconstitutedDate: document.getElementById('vial-input-date').value,
+                totalMg,
+                totalMl,
+                status: setActive ? 'active' : 'paused',
+                notes: document.getElementById('vial-input-notes').value.trim()
+            };
+
+            if (editId) {
+                const idx = vials.findIndex(v => v.id === editId);
+                if (idx !== -1) {
+                    if (!setActive && vials[idx].status === 'finished') entry.status = 'finished';
+                    vials[idx] = entry;
+                }
+                showToast('Fiala aggiornata');
+            } else {
+                vials.unshift(entry);
+                showToast('Nuova fiala creata!');
+            }
+
+            persistVials();
+            closeVialModal();
+            renderAll();
+        }
+
+        function setActiveVial(id) {
+            vials.forEach(v => {
+                v.status = (v.id === id) ? 'active' : (v.status === 'active' ? 'paused' : v.status);
+            });
+            persistVials();
+            renderAll();
+            showToast('Fiala impostata come attiva');
+        }
+
+        function markVialFinished(id) {
+            const v = vials.find(x => x.id === id);
+            if (!v) return;
+            v.status = 'finished';
+            persistVials();
+            renderAll();
+            showToast('Fiala archiviata come terminata');
+        }
+
+        function askDeleteVial(id) {
+            openConfirmModal(
+                'Elimina fiala',
+                'Le somministrazioni collegate resteranno nello storico, ma verranno scollegate da questa fiala.',
+                () => {
+                    doses.forEach(d => { if (d.vialId === id) d.vialId = null; });
+                    vials = vials.filter(v => v.id !== id);
+                    persistDoses();
+                    persistVials();
+                    renderAll();
+                    showToast('Fiala eliminata');
+                }
+            );
+        }
+
+        /* =========================================================
+         * 8. ESPORTAZIONE / IMPORTAZIONE / RESET
+         * ========================================================= */
+        function exportJSON() {
+            const payload = { version: 2, settings, vials, doses };
+            downloadFile(JSON.stringify(payload, null, 2), `mounjaro-backup-${todayISO()}.json`, 'application/json');
+            showToast('Backup JSON scaricato');
+        }
+
+        function exportCSV() {
+            const headers = ['Data', 'Dosaggio (mg)', 'Volume (ml)', 'Unita U-100', 'Fiala', 'Sede', 'Peso (kg)', 'Effetti Collaterali', 'Note'];
+            const rows = doses.map(d => {
+                const vialName = d.vialId ? (vials.find(v => v.id === d.vialId)?.name || '') : '';
+                return [
+                    d.date,
+                    d.dosage,
+                    d.volumeMl !== null && d.volumeMl !== undefined ? d.volumeMl : '',
+                    d.units !== null && d.units !== undefined ? d.units : '',
+                    `"${vialName.replace(/"/g, '""')}"`,
+                    `"${d.site}"`,
+                    d.weight || '',
+                    `"${(d.sideEffects || []).join(', ')}"`,
+                    `"${(d.notes || '').replace(/"/g, '""')}"`
+                ].join(',');
+            });
+            downloadFile([headers.join(','), ...rows].join('\n'), `mounjaro-storico-${todayISO()}.csv`, 'text/csv;charset=utf-8;');
+            showToast('File CSV esportato');
+        }
+
+        function importJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    if (Array.isArray(parsed.doses)) {
+                        doses = parsed.doses;
+                        if (Array.isArray(parsed.vials)) {
+                            vials = parsed.vials;
+                            persistVials();
+                        }
+                        if (parsed.settings) settings = { ...settings, ...parsed.settings };
+                        persistDoses();
+                        localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+                        document.getElementById('setting-interval').value = settings.intervalDays;
+                        renderAll();
+                        showToast(`Importate ${doses.length} dosi e ${vials.length} fiale!`);
+                    } else {
+                        showToast('Formato JSON non valido', true);
+                    }
+                } catch (err) {
+                    showToast('Errore lettura file JSON', true);
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        function openConfirmReset() {
+            openConfirmModal(
+                'Azzera tutto lo storico',
+                'Tutte le somministrazioni salvate sul dispositivo verranno eliminate definitivamente.',
+                () => {
+                    doses = [];
+                    persistDoses();
+                    renderAll();
+                    showToast('Storico azzerato');
+                }
+            );
+        }
+
+        function downloadFile(content, filename, type) {
+            const blob = new Blob([content], { type });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function todayISO() {
+            return new Date().toISOString().split('T')[0];
+        }
+
+        /* =========================================================
+         * 9. UTILITY UI (Confirm Modal & Toast)
+         * ========================================================= */
+        let confirmCallback = null;
+        function openConfirmModal(title, desc, onConfirm) {
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-desc').textContent = desc;
+            confirmCallback = onConfirm;
+            document.getElementById('confirm-modal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+        function closeConfirmModal() {
+            document.getElementById('confirm-modal').classList.add('hidden');
+            confirmCallback = null;
+        }
+        document.getElementById('confirm-action-btn').addEventListener('click', () => {
+            if (confirmCallback) confirmCallback();
+            closeConfirmModal();
+        });
+
+        let toastTimer = null;
+        function showToast(msg, isError = false) {
+            const toast = document.getElementById('toast');
+            const icon = document.getElementById('toast-icon');
+            document.getElementById('toast-msg').textContent = msg;
+            icon.className = isError ? 'w-4 h-4 text-rose-400' : 'w-4 h-4 text-teal-400';
+            toast.classList.remove('hidden');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => toast.classList.add('hidden'), 2600);
+        }
+
+        function escapeHTML(str) {
+            return str.replace(/[&<>'"]/g, tag => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
+            }[tag] || tag));
+        }
+
+        /* =========================================================
+         * 10. INIZIALIZZAZIONE
+         * ========================================================= */
+        window.addEventListener('DOMContentLoaded', () => {
+            loadData();
+            renderAll();
+        });
+    </script>
+</body>
+</html>
